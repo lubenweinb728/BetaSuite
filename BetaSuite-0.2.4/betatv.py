@@ -205,8 +205,11 @@ def process_video(filepath, censored_folder, detector_key, eye_key, censor_hash,
                   parts_to_blur, has_qsv):
     file_hash = bu_hash.md5_for_file(filepath, 24)
     censored_path = censored_folder / f'{filepath.stem}-{file_hash}-{censor_hash}.mp4'
-    if censored_path.is_file():
+    if censored_path.is_file() and censored_path.stat().st_size > 0:
         logging.info('Skipping existing output: %s', filepath.name)
+        bu_config.archive_processed_input(
+            filepath, censored_path, Path(betaconst.video_path_uncensored),
+            betaconst.PROJECT_PATH / 'vid_scensored')
         return
 
     start = time.perf_counter()
@@ -269,8 +272,10 @@ def process_video(filepath, censored_folder, detector_key, eye_key, censor_hash,
                 attempts = [(True, 'aac'), (False, 'aac')] if qsv else [(False, 'aac')]
     else:
         raise OSError('All video encoding attempts failed')
-    delete_result = bu_config.delete_file_with_probability(filepath, censored_path)
-    logging.info('Processed %s in %.3fs%s', filepath.name, time.perf_counter() - start, delete_result)
+    bu_config.archive_processed_input(
+        filepath, censored_path, Path(betaconst.video_path_uncensored),
+        betaconst.PROJECT_PATH / 'vid_scensored')
+    logging.info('Processed %s in %.3fs', filepath.name, time.perf_counter() - start)
 
 
 def process_video_with_detector(filepath, censored_folder, parts_to_blur, has_qsv,
@@ -284,12 +289,10 @@ def process_video_with_detector(filepath, censored_folder, parts_to_blur, has_qs
                   parts_to_blur, has_qsv)
 
 
-def main(*, confirm_input_delete=True):
+def main():
     bu_config.setup_logging()
     parts_to_blur = bu_config.get_parts_to_blur()
     bu_config.validate_config(parts_to_blur)
-    if confirm_input_delete:
-        bu_config.verify_input_delete_probability()
     has_qsv = check_qsv_available()
     logging.info('Video encoding: %s', 'QSV with CPU fallback' if has_qsv else 'CPU')
     input_dir = Path(betaconst.video_path_uncensored)
@@ -316,7 +319,7 @@ def cli():
         import betastare
 
         betastare.main()
-        main(confirm_input_delete=False)
+        main()
     else:
         main()
 

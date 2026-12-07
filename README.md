@@ -38,9 +38,16 @@ python BetaSuite-0.2.4/betatv.py       # 仅处理视频
 
 - `gpu_enabled = 1` 优先使用 OpenVINO **CPU**，出错时切到 ONNX Runtime CPU。设为 `0` 直接使用 ONNX Runtime CPU。两者读取同一套新版 ONNX 权重。
 - `reverse_mode = 1` 保留匹配区域并遮挡其余画面；设为 `0` 则遮挡匹配区域。类别、形状、阈值、眼条和水印均可在配置中调整。
-- `video_censor_fps` 是每秒检测采样次数。`time_safety` 是每个检测时刻前后窗口的总秒数。正常输出请保留 `debug_mode = 0`。源文件删除默认关闭。
+- `video_censor_fps` 是每秒检测采样次数。`time_safety` 是每个检测时刻前后窗口的总秒数。正常输出请保留 `debug_mode = 0`。
 
-## 此版改动
+## OpenVINO 0.0.2
+
+- 移除 `input_delete_probability`、随机删除和启动确认提示。
+- 新增 `input_auto_move`。默认值 `0`，保留输入文件。设为 `1` 后，打码输出保存成功时自动将原图移至 `pic_scensored`，将原视频移至 `vid_scensored`。已有对应的非空输出时也会归档。
+- 自动创建归档目录并保留输入子目录结构。归档重名时追加编号。打码输出仍写入 `censored_pics` 和 `censored_vids`。
+- 归档成功时静默。输出缺失、为空或移动失败时记录警告。
+
+## 0.0.1 改动
 
 - 主模型用固定 `320×320` 输入推理，优化预处理和候选框筛选；PFLD 按需加载，只对需要的脸计算眼点。眼点失败时跳过黑条，继续处理。
 - 支持反向遮挡、矩形和椭圆区域、自定义边框和水印。修复越界框及同一帧过期框遗漏的问题。

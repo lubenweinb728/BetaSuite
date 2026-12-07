@@ -1,7 +1,6 @@
 import logging
 import math
-import os
-import random
+import shutil
 import signal
 import sys
 
@@ -74,43 +73,41 @@ def get_parts_to_blur():
 
     return parts_to_blur
 
-def verify_input_delete_probability():
-    prob = betaconfig.input_delete_probability
-    if prob == 0:
-        return()
+def archive_processed_input(source, output, input_dir, archive_dir):
+    if betaconfig.input_auto_move != 1:
+        return
 
-    logging.warning('Source files may be deleted after processing (%.2f%% chance). '
-                    'Type DELETE MY FILES to confirm.', 100 * prob)
     try:
-        response = input()
-    except EOFError:
-        response = ''
-    if response != 'DELETE MY FILES':
-        logging.error('Source deletion was not confirmed. Aborting.')
-        raise SystemExit(1)
-    logging.info('Source deletion confirmed (%.2f%% chance).', 100 * prob)
+        if not output.is_file() or output.stat().st_size == 0:
+            logging.warning('Skipping archive for %s: output is missing or empty', source)
+            return
 
+        target = archive_dir / source.relative_to(input_dir)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        destination = target
+        index = 1
+        while True:
+            try:
+                # Reserve the name so concurrent runs cannot overwrite an archive.
+                destination.touch(exist_ok=False)
+                break
+            except FileExistsError:
+                destination = target.with_name(f'{target.stem}-{index}{target.suffix}')
+                index += 1
+        try:
+            shutil.move(source, destination)
+        except OSError:
+            destination.unlink(missing_ok=True)
+            raise
+    except OSError as err:
+        logging.warning('Could not archive %s: %s', source, err)
 
-def delete_file_with_probability( delete_path, check_path ):
-    prob = betaconfig.input_delete_probability
-    if prob == 0:
-        return('')
-
-    if not os.path.exists( check_path ) or os.path.getsize( check_path ) < 1000:
-        return( ' (Original NOT DELETED - censored version NOT FOUND)' )
-
-    random_number = random.random()
-    if random_number < prob:
-        os.remove( delete_path )
-        return( ' (Original DELETED!!!!)' )
-    else:
-        return( ' (Original not deleted)' )
 
 def validate_config(parts_to_blur):
     if betaconfig.gpu_enabled not in (0, 1):
         raise ValueError('gpu_enabled must be 0 or 1')
-    if not 0 <= betaconfig.input_delete_probability <= 1:
-        raise ValueError('input_delete_probability must be between 0 and 1')
+    if betaconfig.input_auto_move not in (0, 1):
+        raise ValueError('input_auto_move must be 0 or 1')
     if not math.isfinite(betaconfig.video_censor_fps) or betaconfig.video_censor_fps <= 0:
         raise ValueError('video_censor_fps must be positive')
     labels = {item[0] for item in betaconst.classes}

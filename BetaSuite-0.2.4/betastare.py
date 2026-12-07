@@ -24,8 +24,11 @@ def process_image(image, uncensored_path, censored_folder, parts_to_blur,
     image_key = f'{image_hash}-{img_w}x{img_h}'
     censored_path = censored_folder / (
         f'{uncensored_path.stem}-{image_key}-{censor_hash}{uncensored_path.suffix}')
-    if censored_path.is_file():
+    if censored_path.is_file() and censored_path.stat().st_size > 0:
         logging.info('Skipping existing output: %s', fname)
+        bu_config.archive_processed_input(
+            uncensored_path, censored_path, Path(betaconst.picture_path_uncensored),
+            betaconst.PROJECT_PATH / 'pic_scensored')
         return
 
     box_path = betaconst.PROJECT_PATH / 'pic_hashes' / f'{image_key}-{detector_key}.gz'
@@ -53,15 +56,16 @@ def process_image(image, uncensored_path, censored_folder, parts_to_blur,
     with bu_hash.temporary_file(censored_path) as temp:
         encoded.tofile(temp)
         os.replace(temp, censored_path)
-    delete_result = bu_config.delete_file_with_probability(uncensored_path, censored_path)
-    logging.info('Processed %s in %.3fs%s', fname, time.perf_counter() - t0, delete_result)
+    bu_config.archive_processed_input(
+        uncensored_path, censored_path, Path(betaconst.picture_path_uncensored),
+        betaconst.PROJECT_PATH / 'pic_scensored')
+    logging.info('Processed %s in %.3fs', fname, time.perf_counter() - t0)
 
 
 def main():
     bu_config.setup_logging()
     parts_to_blur = bu_config.get_parts_to_blur()
     bu_config.validate_config(parts_to_blur)
-    bu_config.verify_input_delete_probability()
     input_dir = Path(betaconst.picture_path_uncensored)
     output_dir = Path(betaconst.picture_path_censored)
 
