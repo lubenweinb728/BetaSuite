@@ -1,56 +1,57 @@
-# BetaSuite OpenVINO 版
+# BetaSuite OpenVINO · Nevermore
 
-基于 [BetaSuite 0.2.4](https://github.com/solarorb93/BetaSuite) 的本地图片和视频批处理工具。可用像素化、模糊或色块遮挡指定区域，也可反向遮挡画面并保留匹配区域。
+基于 [BetaSuite 0.2.4](https://github.com/solarorb93/BetaSuite) 的本地图片和视频批处理工具。可对选定区域做像素化、模糊或色块遮挡，也可反向遮挡画面并保留选定区域。
 
-对应镜像 `admin233/betasuite_openvino_env:2026.11.22` 的容器启动说明见 [Docker Hub](https://hub.docker.com/r/admin233/betasuite_openvino_env)。
+## 本分支的改动
 
-## 安装
+- 主检测器改用 Nevermore，类别名称与模型一致。支持 v2、v11 的方形 ONNX 权重，输入图像等比例缩放并填充灰边。
+- 主检测器与 PFLD 眼部模型分别选择后端、独立回退。缓存键记录对应权重和后端，调整全局检测阈值后也会使用对应的检测缓存。
+- PFLD 正常返回但未定位到有效眼点时，照常生成成品。模型运行失败且回退均失败时，跳过当前文件，已有缓存不改写、不删除。
+- Debug 模式显示检测框、类别与眼点。正常打码使用 `debug_mode = 0`，查看标注使用 `debug_mode = 1`。
 
-使用 Python 3.10。在项目根目录安装依赖。处理视频还需要把 `ffmpeg` 与 `ffprobe` 加入 PATH。
+## 安装与运行
 
-```bash
+使用 Python 3.10。处理视频需要把 `ffmpeg` 和 `ffprobe` 加入 PATH。在项目根目录安装依赖，然后选择一个运行入口。
+
+~~~bash
 python -m pip install -r requirements.txt
-```
+python BetaSuite-0.2.4/betastare.py       # 仅处理图片
+python BetaSuite-0.2.4/betatv.py          # 仅处理视频
+python BetaSuite-0.2.4/betatv.py --all    # 先处理图片，再处理视频
+~~~
 
-## 准备模型和素材
+将输入放到 `uncensored_pics/` 和 `uncensored_vids/`。成品默认写到 `censored_pics/` 和 `censored_vids/`，检测缓存分别放在 `pic_hashes/` 和 `vid_hashes/`。如将 `input_auto_move` 设为 `1`，成功生成输出后会将对应输入归档至 `pic_scensored/` 或 `vid_scensored/`。
 
-在项目根目录创建 `model`、`uncensored_pics` 和 `uncensored_vids`。图片和视频分别放入两个输入目录。把模型权重放在 `model` 下：
+Linux Docker/NAS 可使用下列命令构建并运行。NAS 配置将 `/dev/dri` 映射到容器，并使用 `BETASUITE_RENDER_GID` 授予访问权限。
 
-| 文件 | 用途 |
-| --- | --- |
-| `320n.onnx` | 主检测模型。[NudeNet 权重发布页](https://github.com/notAI-tech/NudeNet/releases/tag/v3.4-weights) |
-| `PFLD_112_1_opt_sim.onnx` | 可选。98 点人脸定位，用于绘制眼部黑条。请使用同名、输入为 `1×3×112×112`、输出为 `1×196` 的兼容权重。[眼部模型下载页](https://github.com/AnthonyF333/PFLD_GhostOne/blob/main/onnx_models/PFLD_112_1_opt_sim.onnx)。没有该模型时可在配置中关闭 `eyes_bar`。 |
-| `detector_v2_default_checkpoint.onnx` | 可选。仅在新版主模型无法运行时用于原版 CPU 兜底。 |
+~~~bash
+docker compose -f docker-compose.yml -f compose.nas.yml run --rm --build betasuite
+~~~
 
-仓库提供 Python 源码。模型权重、输入素材、输出文件和缓存由本地目录管理。
+## 模型下载与选择
 
-## 运行
+模型权重请自行放入项目根目录的 `model/`。Nevermore 由 Kinky Raven 提供，版本、可用权重和许可证见 [Hugging Face 模型主页](https://huggingface.co/kinkyrvn/nevermore)。
 
-从项目根目录执行其中一条命令：
+- 主模型可使用 `det_v2_medium_640_fp16.onnx` 或 `det_v11_medium_640_fp16.onnx` 等官方方形权重。支持权重平放在 `model/`，或保留官方一级目录，如 `model/det_v2_medium/det_v2_medium_640_fp16.onnx`。
+- 启用眼条或 Debug 眼点时，将 `PFLD_112_1_opt_sim.onnx` 放入 `model/`。使用输入为 `1×3×112×112`、输出为 `1×196` 的版本。[PFLD 权重下载页](https://github.com/AnthonyF333/PFLD_GhostOne/blob/main/onnx_models/PFLD_112_1_opt_sim.onnx)
 
-```bash
-python BetaSuite-0.2.4/betatv.py --all  # 先处理图片，再处理视频
-python BetaSuite-0.2.4/betastare.py    # 仅处理图片
-python BetaSuite-0.2.4/betatv.py       # 仅处理视频
-```
+版本、档位和精度依次决定使用哪份权重。
 
-图片和视频分别输出到 `censored_pics` 和 `censored_vids`，缓存分别写入 `pic_hashes` 和 `vid_hashes`。输出目录和缓存目录会在需要时创建。配置在 [betaconfig.py](BetaSuite-0.2.4/betaconfig.py)。
+1. 在 [betaconfig.py](BetaSuite-0.2.4/betaconfig.py) 中把 `preferred_model_version` 设为 `'v2'` 或 `'v11'`。优先版本没有受支持的方形权重时，再选另一版本。
+2. 同一版本按 `huge > big > medium > small` 选档。方形输入尺寸分别为 1024、640、640 和 512。tiny 和非方形权重不参与选择。
+3. 同版本、同档位有两种精度时，`gpu_enabled = 1` 优先选择 FP16 权重；设为 `0` 时优先选择 FP32 权重。
 
-- `gpu_enabled = 1` 优先使用 OpenVINO **CPU**，出错时切到 ONNX Runtime CPU。设为 `0` 直接使用 ONNX Runtime CPU。两者读取同一套新版 ONNX 权重。
-- `reverse_mode = 1` 保留匹配区域并遮挡其余画面；设为 `0` 则遮挡匹配区域。类别、形状、阈值、眼条和水印均可在配置中调整。
-- `video_censor_fps` 是每秒检测采样次数。`time_safety` 是每个检测时刻前后窗口的总秒数。正常输出请保留 `debug_mode = 0`。
+类别设置使用官方名称，例如 `face`、`foot_exposed` 和 `foot_covered`。`nipple_exposed` 只在 big 和 huge 生效。全局候选阈值 `global_min_prob` 默认是 `0.20`，它决定哪些候选框可进入缓存。各类别阈值再决定是否处理已保留的框。
 
-## OpenVINO 0.0.2
+## 硬件与回退
 
-- 移除 `input_delete_probability`、随机删除和启动确认提示。
-- 新增 `input_auto_move`。默认值 `0`，保留输入文件。设为 `1` 后，打码输出保存成功时自动将原图移至 `pic_scensored`，将原视频移至 `vid_scensored`。已有对应的非空输出时也会归档。
-- 自动创建归档目录并保留输入子目录结构。归档重名时追加编号。打码输出仍写入 `censored_pics` 和 `censored_vids`。
-- 归档成功时静默。输出缺失、为空或移动失败时记录警告。
+| 模型 | `gpu_enabled = 1` | `gpu_enabled = 0` |
+| --- | --- | --- |
+| Nevermore | Intel 核显 OpenVINO，精度匹配已选权重 → OpenVINO CPU → ONNX Runtime CPU | OpenVINO CPU → ONNX Runtime CPU |
+| PFLD | Intel 核显 OpenVINO FP32 → OpenVINO CPU → ONNX Runtime CPU | OpenVINO CPU → ONNX Runtime CPU |
 
-## 0.0.1 改动
+Nevermore 在回退时继续使用已经选定的权重。PFLD 和主检测器分别回退。程序会在加载或推理失败时用下一后端重试当前文件。视频编码的 Intel QSV → libx264 回退单独处理。
 
-- 主模型用固定 `320×320` 输入推理，优化预处理和候选框筛选；PFLD 按需加载，只对需要的脸计算眼点。眼点失败时跳过黑条，继续处理。
-- 支持反向遮挡、矩形和椭圆区域、自定义边框和水印。修复越界框及同一帧过期框遗漏的问题。
-- 检测框和对应眼点写入同一个压缩缓存。仍可读取旧版独立眼点缓存，并在重新处理素材时迁移。
-- 视频顺序抽帧并输出 H.264 MP4。优先尝试 Intel QSV，失败后使用 `libx264`。兼容的音轨直接复制，已识别的封装不兼容情况会尝试 AAC。
-- 日志按行输出。中断推理时不提交未完成的缓存；中断视频编码时保留已提交的推理缓存并清理临时成品。
+## 保留的处理功能
+
+普通和反向遮挡、矩形和椭圆区域、边框、水印、检测采样频率及时间扩展均可在配置中调整。视频输出为 H.264 MP4，兼容音轨直接复制，已识别的封装不兼容情况会尝试 AAC。

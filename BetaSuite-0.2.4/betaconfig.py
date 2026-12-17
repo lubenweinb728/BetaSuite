@@ -1,5 +1,10 @@
-# 1: prefer OpenVINO CPU; 0: skip OpenVINO and use ONNX Runtime CPU.
+# 1：优先使用核显。检测器同档优先 FP16，眼部模型使用 FP32；两者分别回退至 OpenVINO CPU、ONNX Runtime CPU。
+# 0：跳过核显，直接使用 CPU 回退链，同档优先 FP32。
 gpu_enabled = 1
+
+# 优先模型版本：'v2' 或 'v11'。优先版本无方形权重时使用另一个版本。
+# 同版本按 huge > big > medium > small 选择。
+preferred_model_version = 'v2'
 
 ##################################################################
 #每秒抽样检测次数
@@ -12,26 +17,23 @@ video_censor_fps = 5
 reverse_mode = 1
 
 ### 类型选择
-### 删除前面的#为未选中；增加前面的#为选中
+### 删除类别前面的 # 为选中，添加 # 为未选中
 items_to_censor = [
-    #'FEMALE_GENITALIA_COVERED',
-    'FACE_FEMALE',
-    #'BUTTOCKS_EXPOSED',
-    #'FEMALE_BREAST_EXPOSED',
-    #'FEMALE_GENITALIA_EXPOSED',
-    #'MALE_BREAST_EXPOSED',
-    #'ANUS_EXPOSED',
-    'FEET_EXPOSED',
-    #'BELLY_COVERED',
-    'FEET_COVERED',
-    #'ARMPITS_COVERED',
-    #'ARMPITS_EXPOSED',
-    #'FACE_MALE',
-    #'BELLY_EXPOSED',
-    #'MALE_GENITALIA_EXPOSED',
-    #'ANUS_COVERED',
-    #'FEMALE_BREAST_COVERED',
-    #'BUTTOCKS_COVERED',
+    #'person',
+    'face',
+    #'female_breast_exposed',
+    #'female_breast_covered',
+    #'male_breast_exposed',
+    #'male_breast_covered',
+    #'penis_exposed',
+    #'penis_covered',
+    #'vagina_exposed',
+    #'vagina_covered',
+    #'buttocks_exposed',
+    #'buttocks_covered',
+    'foot_exposed',
+    'foot_covered',
+    #'nipple_exposed',  # 仅 big / huge 生效，其他档位自动忽略
 ]
 
 # censor style: whether the default censor should be black bars, pixelate, or blur.  Uncomment
@@ -44,7 +46,11 @@ default_censor_style = [ 'pixel', 2 ] # second item is the how much to pixelate.
 #默认打码区域形状选择：rectangle（矩形）or circle（圆形）
 default_shape_style = 'rectangle'
 
-# 默认最小置信度值。置信度低于此值的区域将不会被处理
+# 全局候选置信度阈值。低分检测框在写入缓存前被丢弃。
+# 类别阈值低于此值时，需手动调低全局阈值才能保留这些候选框。
+global_min_prob = 0.20
+
+# 默认类别置信度阈值，应用于通过全局初筛的候选框。
 default_min_prob = 0.4     #0.50 means 50% certainty
 
 # area_safety: do we want to censor a safety region around the identified region
@@ -57,14 +63,14 @@ default_time_safety = 0.4 #i.e., 0.3 means 0.2 seconds before and 0.2 seconds af
 # Item Overrides: to override any of the above defaults for a specific item
 item_overrides = {
         #example:
-        #FEMALE_GENITALIA_EXPOSED : {'censor_style': [ 'pixel', 10 ], shape:rotundity, 'min_prob': 0.40, 'width_area_safety': 0.3, 'height_area_safety': 0.1, 'time_safety': 0.6, 'shape_style': 'circle' },
+        #'vagina_exposed': {'censor_style': [ 'pixel', 10 ], shape:rotundity, 'min_prob': 0.40, 'width_area_safety': 0.3, 'height_area_safety': 0.1, 'time_safety': 0.6, 'shape_style': 'circle' },
 
-        'FEMALE_GENITALIA_EXPOSED':  {'width_area_safety': 0.4, 'height_area_safety': 0.4 },
-        'FEMALE_BREAST_EXPOSED': {'width_area_safety': 0.4 },
-        'FEMALE_BREAST_COVERED': {'width_area_safety': 0.4 },
-        'FACE_FEMALE': {'min_prob': 0.5, 'shape_style': 'circle', 'width_area_safety': 0.1, 'height_area_safety': 0.2 },
-        'FEET_EXPOSED': {'min_prob': 0.2, 'censor_style': [ 'pixel', 10 ] },
-        'FEET_COVERED': {'min_prob': 0.25, 'censor_style': [ 'pixel', 10 ] },
+        'vagina_exposed':  {'width_area_safety': 0.4, 'height_area_safety': 0.4 },
+        'female_breast_exposed': {'width_area_safety': 0.4 },
+        'female_breast_covered': {'width_area_safety': 0.4 },
+        'face': {'min_prob': 0.5, 'shape_style': 'circle', 'width_area_safety': 0.1, 'height_area_safety': 0.2 },
+        'foot_exposed': {'min_prob': 0.2, 'censor_style': [ 'pixel', 10 ] },
+        'foot_covered': {'min_prob': 0.25, 'censor_style': [ 'pixel', 10 ] },
 
 }
 

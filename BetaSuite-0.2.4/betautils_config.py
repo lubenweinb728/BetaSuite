@@ -48,9 +48,12 @@ def run_interruptible(main):
             signal.signal(signum, handler)
 
 
-def get_parts_to_blur():
-    parts_to_blur={}
+def get_parts_to_blur(class_ids):
+    supported = {betaconst.classes[index][0] for index in class_ids}
+    parts_to_blur = {}
     for item in betaconfig.items_to_censor:
+        if item not in supported:
+            continue
         parts_to_blur[item] = {
                 'min_prob':           ( betaconfig.item_overrides.get( item, {} ) ).get( 'min_prob',           betaconfig.default_min_prob    ),
                 'width_area_safety':  ( betaconfig.item_overrides.get( item, {} ) ).get( 'width_area_safety',  betaconfig.default_area_safety ),
@@ -61,9 +64,10 @@ def get_parts_to_blur():
         }
 
     if betaconfig.debug_mode&1:
-        for item in betaconst.classes:
+        for index in class_ids:
+            item = betaconst.classes[index]
             parts_to_blur[item[0]] = {
-                    'min_prob': betaconst.global_min_prob,
+                    'min_prob': betaconfig.global_min_prob,
                     'width_area_safety': 0,
                     'height_area_safety': 0,
                     'time_safety': 0.4,
@@ -104,6 +108,10 @@ def archive_processed_input(source, output, input_dir, archive_dir):
 
 
 def validate_config(parts_to_blur):
+    if not 0 <= betaconfig.global_min_prob <= 1:
+        raise ValueError('global_min_prob must be between 0 and 1')
+    if betaconfig.preferred_model_version not in betaconst.NEVERMORE_VERSIONS:
+        raise ValueError('preferred_model_version must be v2 or v11')
     if betaconfig.gpu_enabled not in (0, 1):
         raise ValueError('gpu_enabled must be 0 or 1')
     if betaconfig.input_auto_move not in (0, 1):
@@ -111,8 +119,10 @@ def validate_config(parts_to_blur):
     if not math.isfinite(betaconfig.video_censor_fps) or betaconfig.video_censor_fps <= 0:
         raise ValueError('video_censor_fps must be positive')
     labels = {item[0] for item in betaconst.classes}
-    if set(betaconfig.items_to_censor) - labels:
-        raise ValueError('Unknown detection category in items_to_censor')
+    for setting in ('items_to_censor', 'item_overrides'):
+        unknown = set(getattr(betaconfig, setting)) - labels
+        if unknown:
+            raise ValueError(f"Unknown detection categories in {setting}: {sorted(unknown)}")
     if betaconfig.censor_scale_strategy not in ('none', 'feature', 'image'):
         raise ValueError('Invalid censor_scale_strategy')
     if not 0 < betaconfig.censor_overlap_rate <= 1:

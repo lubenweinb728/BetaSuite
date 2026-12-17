@@ -18,7 +18,7 @@ import betautils_censor as bu_censor
 def process_image(image, uncensored_path, censored_folder, parts_to_blur,
                   detector_key, eye_key, t0):
     fname = uncensored_path.name
-    censor_hash = bu_hash.get_censor_hash([detector_key, eye_key])
+    censor_hash = bu_hash.get_censor_hash(parts_to_blur, [detector_key, eye_key])
     img_h, img_w = image.shape[:2]
     image_hash = hashlib.md5(image).hexdigest()
     image_key = f'{image_hash}-{img_w}x{img_h}'
@@ -35,8 +35,10 @@ def process_image(image, uncensored_path, censored_folder, parts_to_blur,
     cache = bu_hash.read_box_cache(box_path)
     changed = cache is None
     if cache is None:
-        cache = {'boxes': bu_model.raw_boxes_for_img(image, bu_model.get_session(), 0),
-                 'eye_key': eye_key}
+        raw_boxes = bu_model.raw_boxes_for_img(
+            image, bu_model.get_session(), 0
+        )
+        cache = {'boxes': raw_boxes, 'eye_key': eye_key}
     raw_boxes = cache['boxes']
     if eye_key is not None:
         changed |= bu_model.prepare_cached_eyes(cache, box_path, eye_key)
@@ -64,7 +66,8 @@ def process_image(image, uncensored_path, censored_folder, parts_to_blur,
 
 def main():
     bu_config.setup_logging()
-    parts_to_blur = bu_config.get_parts_to_blur()
+    detector = bu_model.get_detector()
+    parts_to_blur = bu_config.get_parts_to_blur(detector.class_ids)
     bu_config.validate_config(parts_to_blur)
     input_dir = Path(betaconst.picture_path_uncensored)
     output_dir = Path(betaconst.picture_path_censored)

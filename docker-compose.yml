@@ -1,0 +1,11 @@
+services:
+  betasuite:
+    image: betasuite-openvino-env:2026.2.1-qsv
+    build:
+      context: .
+    network_mode: none
+    init: true
+    stop_grace_period: 30s
+    user: "${BETASUITE_UID:-0}:${BETASUITE_GID:-0}"
+    volumes:
+      - .:/Workspace

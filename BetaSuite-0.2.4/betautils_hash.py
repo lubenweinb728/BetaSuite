@@ -9,8 +9,6 @@ from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 
-import betautils_config as bu_config
-
 import betaconst
 import betaconfig
 
@@ -18,10 +16,10 @@ def dictionary_hash( to_hash, hash_len ):
     dict_hash = hashlib.md5(json.dumps( to_hash, sort_keys=True, ensure_ascii=True).encode('utf-8')).hexdigest()
     return( dict_hash[:hash_len] )
 
-def get_censor_hash(extra=None):
+def get_censor_hash(parts_to_blur, extra=None):
     hash_dict = {
         'render_version': 2,
-        'parts_to_blur': bu_config.get_parts_to_blur(),
+        'parts_to_blur': parts_to_blur,
         'extra': extra,
     }
     for key in ('reverse_mode', 'default_censor_style', 'censor_overlap_strategy',
@@ -38,19 +36,17 @@ def model_hash(path):
     return [md5_for_file(path, 32)]
 
 
-def detection_hash(model_path, sample_rate=None, legacy=None, *, backend=None):
+def detection_hash(model_path, sample_rate=None, *, backend=None):
     settings = {
         'version': betaconst.picture_saved_box_version,
         'model': model_hash(model_path),
         'classes': betaconst.classes,
-        'min_prob': betaconst.global_min_prob,
+        'min_prob': betaconfig.global_min_prob,
         'nms_threshold': getattr(betaconst, 'nms_threshold', 0.45),
         'sample_rate': sample_rate,
     }
     if backend is not None:
         settings['backend'] = backend
-    if legacy is not None:
-        settings['legacy'] = legacy
     return dictionary_hash(settings, 20)
 
 
@@ -111,8 +107,8 @@ def read_box_cache(filename, video=False):
                 return None
         except (KeyError, TypeError, ValueError, OverflowError):
             return None
-        if 'eyes' in box and not valid_eye_points(box['eyes']):
-            box['eyes'] = None
+        if 'eyes' in box and box['eyes'] is not None and not valid_eye_points(box['eyes']):
+            box.pop('eyes')
     if isinstance(cache, list):
         return {'boxes': boxes, 'eye_key': None}
     return {'boxes': boxes, 'eye_key': cache.get('eye_key')}

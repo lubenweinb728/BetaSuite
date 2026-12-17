@@ -12,3 +12,10 @@ kernel.errors.txt
 /uncensored_vids/
 /censored_pics/
 /censored_vids/
+
+/venv/
+/pic_scensored/
+/vid_scensored/
+/benchmark-*/
+/benchmark_*/
+/debug_*/

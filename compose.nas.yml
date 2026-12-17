@@ -1,0 +1,6 @@
+services:
+  betasuite:
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "${BETASUITE_RENDER_GID:-105}"

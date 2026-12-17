@@ -106,7 +106,7 @@ def detect_video(filepath, fps, size, parts_to_blur, eye_key):
 def fill_missing_eyes(filepath, fps, size, raw_boxes, parts_to_blur):
     pending = {}
     for raw in raw_boxes:
-        if bu_model.needs_eye_points(raw, parts_to_blur) and not bu_hash.valid_eye_points(raw.get('eyes')):
+        if 'eyes' not in raw and bu_model.needs_eye_points(raw, parts_to_blur):
             pending.setdefault(raw['frame'], []).append(raw)
     if not pending:
         return False
@@ -280,7 +280,7 @@ def process_video(filepath, censored_folder, detector_key, eye_key, censor_hash,
 
 def process_video_with_detector(filepath, censored_folder, parts_to_blur, has_qsv,
                                 detector_key, eye_key):
-    censor_hash = bu_hash.get_censor_hash([
+    censor_hash = bu_hash.get_censor_hash(parts_to_blur, [
         detector_key, eye_key, 'h264',
         QSV_ENCODE_PRESET if has_qsv else None,
         CPU_ENCODE_PRESET,
@@ -291,7 +291,8 @@ def process_video_with_detector(filepath, censored_folder, parts_to_blur, has_qs
 
 def main():
     bu_config.setup_logging()
-    parts_to_blur = bu_config.get_parts_to_blur()
+    detector = bu_model.get_detector()
+    parts_to_blur = bu_config.get_parts_to_blur(detector.class_ids)
     bu_config.validate_config(parts_to_blur)
     has_qsv = check_qsv_available()
     logging.info('Video encoding: %s', 'QSV with CPU fallback' if has_qsv else 'CPU')
